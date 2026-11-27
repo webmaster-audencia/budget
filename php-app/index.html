@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Suivi budgétaire – Audencia</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&display=swap">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+  <!-- ── Header ───────────────────────────────────────────────────────── -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="brand">
+        <img id="header-logo" src="assets/logo-audencia.JPG" alt="Audencia" class="brand-logo">
+        <div id="header-logo-fallback" class="brand-logo-slot" style="display:none">Audencia</div>
+        <div class="brand-text">
+          <div class="brand-name">Audencia</div>
+          <div class="brand-signature">Change. Your way.</div>
+        </div>
+      </div>
+      <div class="header-center">
+        <div class="header-title">Suivi budgétaire marketing</div>
+      </div>
+      <div class="header-right">
+        <div class="header-date" id="header-date"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── Main ─────────────────────────────────────────────────────────── -->
+  <main class="main">
+
+    <!-- Loading -->
+    <div id="state-loading" class="state-screen">
+      <div class="spinner"></div>
+      <p>Chargement des données…</p>
+    </div>
+
+    <!-- Error -->
+    <div id="state-error" class="state-screen" style="display:none">
+      <div class="error-icon">⚠</div>
+      <p id="error-message">Erreur lors du chargement.</p>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashboard" style="display:none">
+
+      <!-- Filters -->
+      <nav class="filters" id="filters"></nav>
+
+      <!-- Warnings -->
+      <div id="warnings-block" class="warnings-block" style="display:none">
+        <div class="warnings-title">⚠ Avertissements</div>
+        <ul id="warnings-list"></ul>
+      </div>
+
+      <!-- KPI cards -->
+      <section class="kpi-grid" id="kpi-grid"></section>
+
+      <!-- Progress -->
+      <section class="progress-section" id="progress-section"></section>
+
+      <!-- Comment -->
+      <section class="comment-section" id="comment-section">
+        <label class="comment-label">Notes / Commentaires</label>
+        <textarea class="comment-textarea" id="comment-textarea" rows="3" placeholder="Ajoutez vos observations ici…"></textarea>
+      </section>
+
+      <!-- Detail table -->
+      <section class="detail-section" id="detail-section"></section>
+
+      <!-- Footer -->
+      <footer class="footer" id="footer"></footer>
+
+    </div>
+
+    <!-- PDF capture zone (hidden) -->
+    <div id="pdf-zone" aria-hidden="true">
+      <div class="pdf-header">
+        <img id="pdf-logo" src="assets/logo-audencia.JPG" alt="Audencia" class="pdf-logo">
+        <div id="pdf-logo-fallback" class="pdf-logo-fallback" style="display:none">Audencia</div>
+        <div class="pdf-header-title">
+          <div class="pdf-title">Suivi budgétaire marketing</div>
+          <div class="pdf-subtitle" id="pdf-subtitle"></div>
+        </div>
+      </div>
+      <div id="pdf-kpis"></div>
+      <div id="pdf-progress"></div>
+      <div id="pdf-table"></div>
+    </div>
+
+  </main>
+
+  <!-- ── Libraries ─────────────────────────────────────────────────────── -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
