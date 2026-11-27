@@ -1,235 +1,186 @@
 # Audencia – Suivi budgétaire marketing
 
-Application web locale qui lit un classeur Excel budgétaire (SharePoint si
-configuré, sinon fichier local), agrège les données par service marketing et les
-affiche dans un dashboard sobre, institutionnel, exportable en PDF — à la charte
-Audencia.
+Application web qui lit un classeur Excel budgétaire, agrège les données par
+service marketing et les affiche dans un dashboard sobre, institutionnel,
+exportable en PDF — à la charte Audencia.
 
-- **Frontend** : React + Vite + TypeScript
-- **Backend**  : Node.js + Express + ExcelJS (lecture en streaming)
+- **Backend**  : PHP 8.1+ — lecture en streaming (openspout), cache fichier JSON
+- **Frontend** : HTML + JavaScript vanilla — aucun build, aucun framework
 - **Export**   : PDF généré côté navigateur (html2canvas + jsPDF)
 
 ---
 
-## 1. Pré-requis
+## 1. Pré-requis serveur
 
-- Node.js ≥ 18 (testé sur Node 22)
-- npm ≥ 9
+- PHP **8.1+** avec les extensions : `intl`, `zip`, `simplexml` (standards sur tout hébergement moderne)
+- Pas de base de données, pas de Composer à installer (le dossier `vendor/` est inclus)
 
-## 2. Installation
+## 2. Structure de déploiement
 
-À la racine du projet :
-
-```bash
-npm install                  # installe `concurrently` (racine)
-npm run install:all          # installe les dépendances du backend et du frontend
 ```
+/votre-dossier-web/
+├── php-app/          ← racine du vhost Apache/Nginx
+│   ├── index.html
+│   ├── api/
+│   ├── assets/
+│   ├── cache/        ← doit être accessible en écriture par le serveur web
+│   ├── lib/
+│   └── vendor/
+└── data/             ← déposez votre fichier .xlsx ici
+    └── Gestion budgétaire DMC DCA Maquette 2026.xlsx
+```
+
+Le dossier `data/` doit être **au même niveau** que `php-app/` (un niveau au-dessus).
 
 ## 3. Source du fichier Excel
 
 Le backend résout la source dans cet ordre de priorité :
 
-1. **`BUDGET_FILE_URL`** — URL réellement téléchargeable du classeur (ex. lien de
-   téléchargement direct SharePoint/OneDrive ou point de terminaison Graph API).
-   Jeton d'authentification optionnel via **`BUDGET_FILE_TOKEN`** (envoyé en
-   `Authorization: Bearer …`). Aucun secret n'est codé en dur.
-2. **`BUDGET_FILE_PATH`** — chemin local explicite vers le fichier, par exemple le
-   dossier OneDrive synchronisé depuis SharePoint.
-3. **`/data/*.xlsx`** — premier classeur trouvé dans `data/` (mode démo).
+1. **`BUDGET_FILE_URL`** — URL téléchargeable du classeur (ex. lien SharePoint/OneDrive).
+   Jeton d'authentification optionnel via **`BUDGET_FILE_TOKEN`** (`Authorization: Bearer …`).
+2. **`BUDGET_FILE_PATH`** — chemin absolu local vers le fichier.
+3. **`data/*.xlsx`** — classeur le plus récent dans le dossier `data/` (mode par défaut).
 
-> ⚠️ Un **lien de partage SharePoint** classique (`…/:x:/s/…`) n'est **pas**
-> téléchargeable directement sans authentification. Si la récupération distante
-> échoue (page de login HTML, 401/403…), l'application **bascule proprement** sur
-> le fallback local et affiche une erreur claire si aucun fallback n'est
-> disponible.
+Variables d'environnement dans un fichier `.env` à la racine du projet (au-dessus de `php-app/`) :
 
-### Configurer un chemin local synchronisé (recommandé)
-
-```bash
-# Linux/macOS
-export BUDGET_FILE_PATH="/chemin/vers/OneDrive/.../Budget.xlsx"
-
-# Windows (PowerShell)
-$env:BUDGET_FILE_PATH="C:\Users\moi\OneDrive - Audencia\...\Budget.xlsx"
+```
+BUDGET_FILE_PATH=/chemin/absolu/vers/budget.xlsx
+# ou
+BUDGET_FILE_URL=https://...
+BUDGET_FILE_TOKEN=mon-token
 ```
 
-Voir `.env.example` pour la liste complète des variables.
+## 4. Installation sur un serveur Apache/Nginx
 
-## 4. Lancer l'application
+### Apache
 
-```bash
-npm run dev
+```apache
+<VirtualHost *:80>
+    ServerName budget.audencia.com
+    DocumentRoot /var/www/budget/php-app
+
+    <Directory /var/www/budget/php-app>
+        AllowOverride All
+        Require all granted
+    </Directory>
+</VirtualHost>
 ```
 
-- backend : `http://localhost:4000` (endpoint `/api/budget`)
-- frontend : `http://localhost:5173`
-
-Ouvrez **http://localhost:5173**. Le frontend appelle `/api/budget` via le proxy
-Vite, rien à configurer.
-
+Droits sur le cache :
 ```bash
-npm run dev:server     # backend seul
-npm run dev:frontend   # frontend seul
+chown www-data:www-data /var/www/budget/php-app/cache
+chmod 775 /var/www/budget/php-app/cache
 ```
 
-## 5. Utilisation
+### Nginx
 
-1. Le dashboard charge les données une seule fois (loader « Analyse du fichier
-   budgétaire en cours… »).
-2. Filtres **Global** / par service : changement de vue **instantané** (aucun
-   nouvel appel API, aucun recalcul lourd côté client).
-3. Commentaire libre par vue, conservé pendant la session du navigateur.
-4. **Exporter en PDF** : logo, titre, date, KPI, barre d'avancement, commentaire
-   et tableau de détail (totaux par service + total général en vue Global).
+```nginx
+server {
+    listen 80;
+    server_name budget.audencia.com;
+    root /var/www/budget/php-app;
+    index index.html;
+
+    location /api/ {
+        try_files $uri $uri/ =404;
+        fastcgi_pass unix:/run/php/php8.1-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        include fastcgi_params;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+```
+
+## 5. Test rapide en local (PHP intégré)
+
+```bash
+cd php-app
+php -S localhost:8080
+# Ouvrir http://localhost:8080
+```
+
+## 6. Utilisation
+
+1. **Premier chargement** : parsing du fichier Excel (~20 s selon la taille) puis mise en cache automatique.
+2. **Chargements suivants** : réponse instantanée depuis le cache JSON.
+3. **Mise à jour du fichier Excel** : remplacez le `.xlsx` dans `data/` — le cache se régénère automatiquement au prochain chargement.
+4. **Filtres** : Global ou par service, bascule instantanée.
+5. **Export PDF** : logo, KPIs, barre d'avancement, tableau de détail.
 
 ---
 
-## Modèle de données (règles 2026)
+## Modèle de données
 
-Seuls **deux onglets** sont lus, **tous les autres sont ignorés** :
+Seuls **deux onglets** sont lus, tous les autres sont ignorés :
 
 ### Onglet `CONSO` — consommé / fléché
 
-| Donnée   | Source              |
-|----------|---------------------|
-| Service  | en-tête **« Pôle »** (ou « Service ») |
-| Partie   | en-tête **« Partie »** |
-| Ensemble | en-tête **« Ensemble »** |
-| Consommé | en-tête **« CONSOMME »** |
-| Fléché   | en-tête **« FLECHE »** |
-
-Granularité du détail = **Partie — Ensemble**. Les lignes de même
-`service + partie + ensemble` sont regroupées (somme du consommé et du fléché,
-compteur de lignes sources).
+| Donnée   | Source (détection par en-tête)       |
+|----------|--------------------------------------|
+| Service  | colonne **« Service »** ou **« Pôle »** |
+| Partie   | colonne **« Partie »**              |
+| Ensemble | colonne **« Ensemble »**            |
+| Consommé | colonne **« CONSOMME »**            |
+| Fléché   | colonne **« FLECHE »**              |
 
 ### Onglet `BUDGET` — budget dédié
 
-| Donnée       | Source |
-|--------------|--------|
-| Service      | en-tête **« Pôle »** (ou « Service ») |
-| Budget dédié | colonne année **« B20xx »** (sinon « Budget ») |
+| Donnée       | Source                                                        |
+|--------------|---------------------------------------------------------------|
+| Service      | colonne **« Service »** ou **« Pôle »**                      |
+| Budget dédié | colonne **« FORECAST AU 2 JUIN - VIRGINIE »** (sinon colonne S) |
 
-Le budget dédié est sommé **par service** et sert de budget de référence.
-
-> **Résolution par en-tête plutôt que par lettre figée.** Le cahier des charges
-> cible le fichier SharePoint (CONSO `Q/U/V`, `N/O` ; BUDGET `J/K`). Le fichier de
-> démo présent dans `data/` a une disposition différente (CONSO service en `M`,
-> consommé `T`, fléché `U` ; BUDGET service en `G`, budget en `K`). Pour rester
-> robuste aux deux dispositions, les colonnes sont **localisées par leur en-tête**.
-> Les lettres effectivement retenues sont remontées dans `stats.consoColumns` /
-> `stats.budgetColumns`.
-
-### Services autorisés (liste blanche stricte)
+### Services autorisés (liste blanche)
 
 `Social Media`, `Webmarketing`, `Relations Presse`, `Audiovisuel`, `Event`,
 `Marketing France`, `Marketing International`, `Marketing Entreprise`,
-`Com et Marketing transverse`.
+`Com et Marketing transverse`, `Com institutionnelle`.
 
-- Toute valeur hors liste est **ignorée** (comptée dans les warnings).
-- Comparaison tolérante à la casse/accents + alias connus
-  (`EVENTS`→`Event`, `PRESSE`→`Relations Presse`, `Réseaux sociaux`→`Social Media`…).
-- Un service avec budget mais sans conso apparaît (avancement calculé sur 0
-  consommé). Un service avec conso mais sans budget apparaît avec budget dédié
-  `0` et un **warning** (avancement non calculable).
+Comparaison tolérante à la casse et aux accents. Alias connus :
+`EVENTS`→`Event`, `PRESSE`→`Relations Presse`, `Réseaux sociaux`→`Social Media`…
 
 ### Calculs
 
 ```
 Reste à dépenser = Budget dédié − Consommé − Fléché
-Avancement       = (Consommé + Fléché) / Budget dédié      (null si budget = 0)
+Avancement       = (Consommé + Fléché) / Budget dédié
 ```
-
-- Calculs en valeurs brutes ; arrondi `Math.ceil` **uniquement** à l'affichage et
-  au PDF. Montants en euros, format français (`12 450 €`).
-- Cellule vide = `0`. Valeur non numérique = `0` + warning.
-- Le **reste à dépenser n'est pas ventilé** au niveau ligne de détail (affiché
-  « — »), car le budget dédié n'existe qu'au niveau service. Il est calculé aux
-  niveaux **service** et **global**, coloré vert (≥ 0) / rouge (< 0).
-
-### Pourquoi pas `outlineLevel` ?
-
-L'ancienne logique `outlineLevel` n'est plus pertinente pour les onglets
-`CONSO`/`BUDGET` (lignes à plat). La sélection repose désormais sur :
-service présent dans la liste blanche + lignes de total exclues. Aucune addition
-aveugle, aucun rattachement d'une ligne vide au service précédent.
-
----
-
-## Performance
-
-- **Lecture en streaming** (`ExcelJS.stream.xlsx.WorkbookReader`) : seules les
-  lignes de `CONSO` et `BUDGET` sont matérialisées ; les onglets volumineux
-  inutiles (EXTRACT BASWARE ~14 k lignes, BDC, …) ne sont jamais désérialisés.
-  Sur le classeur de démo : ~9 s au lieu de ~41 s en lecture complète.
-- **Cache mémoire backend** : le résultat agrégé est mis en cache. Avant tout
-  parsing, une « version » est calculée **sans lire le contenu** (local :
-  `mtime+taille` via `fs.stat` ; distant : `ETag`/`Last-Modified` via `HEAD`,
-  sinon fenêtre TTL). Si la version est inchangée → réponse immédiate, **aucune
-  relecture Excel**.
-- **Frontend** : un seul `fetch('/api/budget')`, `useMemo`/`useCallback`,
-  composants `React.memo`, et **accordéon par service** en vue Global (le détail
-  n'est rendu qu'au dépliage). Les changements de filtre sont quasi instantanés.
-- **Logs backend** :
-  `Excel parsed in 9596ms — 2 sheets used (CONSO, BUDGET) — CONSO 309/2409 kept, BUDGET 118/1061 kept — 7 services — aggregated in 20ms — cache updated`.
-
----
-
-## Logo
-
-Placez le logo officiel dans `frontend/public/logo-audencia.svg`. Un placeholder
-vectoriel sobre est fourni. Si le fichier est absent ou illisible, l'en-tête
-affiche proprement le texte **« Audencia »** (fallback `onError`). Le logo figure
-aussi en tête de l'export PDF.
 
 ---
 
 ## Endpoints API
 
-`GET /api/health` → ping + source courante.
+`GET api/health.php` → ping + source courante.
 
-`GET /api/budget` → JSON pré-calculé :
+`GET api/budget.php` → JSON agrégé :
 
 ```jsonc
 {
-  "source": "Local (/data/…xlsx)",
-  "fileUpdatedAt": "2026-05-19T07:37:00.894Z",
+  "source": "Local (budget.xlsx)",
+  "fileUpdatedAt": "2026-11-27T…",
   "generatedAt": "…",
   "cacheUsed": false,
-  "global":  { "budgetDedie": …, "consomme": …, "fleche": …, "resteADepenser": …, "avancement": …, "isOverBudget": false },
+  "global": { "budgetDedie": 4491838, "consomme": …, "fleche": …, "resteADepenser": …, "avancement": … },
   "services": [
     {
       "service": "Relations Presse",
-      "budgetDedie": …, "consomme": …, "fleche": …,
-      "resteADepenser": …, "avancement": …, "isOverBudget": false,
-      "lignesDetail": [
-        { "service": "Relations Presse", "partie": "…", "ensemble": "…",
-          "detailLabel": "Partie — Ensemble", "consomme": …, "fleche": …,
-          "sourceRows": 2, "resteADepenser": null }
-      ]
+      "budgetDedie": …, "consomme": …, "fleche": …, "resteADepenser": …,
+      "lignesDetail": [ { "partie": "…", "ensemble": "…", "consomme": …, "fleche": … } ]
     }
   ],
-  "warnings": [ "…" ],
+  "warnings": [],
   "stats": {
-    "consoRowsParsed": …, "consoRowsKept": …,
-    "budgetRowsParsed": …, "budgetRowsKept": …,
-    "consoColumns": { "service": "M", "partie": "N", "ensemble": "O", "consomme": "T", "fleche": "U" },
-    "budgetColumns": { "service": "G", "budget": "K" },
-    "sheetsUsed": ["CONSO", "BUDGET"],
-    "sheetsIgnored": ["BDC", "…"],
-    "servicesDetected": 7,
-    "aggregationMs": 20
+    "consoRowsKept": 357, "consoRowsParsed": 846,
+    "budgetRowsKept": 131, "budgetRowsParsed": 254,
+    "consoColumns": { "service": "Q", "partie": "N", "consomme": "U", "fleche": "V" },
+    "budgetColumns": { "budgetDedie": "S", "budgetDedieSource": "header" },
+    "servicesDetected": 10
   }
 }
 ```
-
-### Cas d'erreur / robustesse
-
-- Aucune source / fichier introuvable → `404` (`NO_SOURCE`, `FILE_NOT_FOUND`).
-- Distant inaccessible → fallback local, sinon `500 REMOTE_AND_FALLBACK_FAILED`.
-- Onglet `CONSO`/`BUDGET` absent → warning, traité comme vide.
-- Colonne (Pôle/Partie/Ensemble/CONSOMME/FLECHE/budget) introuvable → warning.
-- Service hors liste / montant non numérique / budget = 0 → warnings dédiés.
-- Aucune ligne exploitable → warning, dashboard « aucune donnée ».
 
 ---
 
@@ -237,35 +188,31 @@ aussi en tête de l'export PDF.
 
 ```
 budget/
-├── data/                         ← Excel de démo / fallback
-├── server/
-│   ├── index.js                  ← Express + cache mémoire + logs perf
-│   ├── source.js                 ← Résolution source + streaming + version
-│   ├── excel.js                  ← Agrégation CONSO/BUDGET (liste blanche)
-│   └── package.json
-├── frontend/
-│   ├── index.html                ← police Sora (Google Fonts)
-│   ├── vite.config.ts            ← proxy /api → :4000
-│   ├── public/logo-audencia.svg  ← logo (remplaçable)
-│   └── src/
-│       ├── App.tsx               ← fetch unique + sélection mémoïsée
-│       ├── format.ts, exportPdf.ts, styles.css, types.ts
-│       └── components/ Header, Filters, KpiCards, ProgressSection,
-│                       CommentSection, DetailTable
-├── .env.example
-└── package.json
+├── data/                    ← fichier .xlsx (non versionné)
+└── php-app/
+    ├── index.html           ← interface (HTML + JS vanilla, Sora font)
+    ├── api/
+    │   ├── budget.php       ← endpoint principal (cache + parsing)
+    │   └── health.php       ← health check
+    ├── assets/
+    │   ├── app.js           ← logique UI (filtres, KPIs, accordéon, PDF)
+    │   ├── styles.css       ← charte Audencia (navy/beige, dark mode)
+    │   └── logo-audencia.JPG
+    ├── cache/
+    │   └── budget.json      ← cache JSON (généré automatiquement)
+    ├── lib/
+    │   ├── Source.php       ← résolution source + lecture noms onglets
+    │   ├── ExcelParser.php  ← parsing CONSO/BUDGET (openspout streaming)
+    │   └── Cache.php        ← cache fichier JSON
+    ├── vendor/              ← dépendances PHP (openspout, inclus)
+    ├── composer.json
+    └── composer.lock
 ```
 
 ---
 
-## Mettre à jour le fichier Excel
+## Performance
 
-Remplacez le fichier (ou mettez à jour la version SharePoint) puis rafraîchissez
-le dashboard : le cache détecte automatiquement le changement (mtime/ETag) et
-relit la source. Sinon, la réponse est servie depuis le cache.
-
-## Build production (optionnel)
-
-```bash
-cd frontend && npm run build && npm run preview
-```
+- **Lecture en streaming** (openspout) : 30 MB de RAM pour un fichier de 23 MB (100 MB décompressé)
+- **Premier parsing** : ~20 secondes
+- **Requêtes suivantes** : instantané (cache JSON, invalidé automatiquement si le fichier change)
