@@ -1,0 +1,108 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Suivi budgétaire Marketing — Audencia{% endblock %}
+
+{% block body %}
+<div data-controller="budget pdf"
+     data-budget-outlet-pdf=".pdf-zone-wrapper"
+     data-pdf-outlet-budget="[data-controller~='budget']">
+
+  {# ── Header ─────────────────────────────────────────────────────────── #}
+  <header class="header" role="banner">
+    <div class="header-inner">
+      <div class="brand">
+        <img id="header-logo" src="{{ asset('logo-audencia.JPG') }}" alt="Audencia" class="brand-logo"
+             onerror="this.style.display='none';document.getElementById('header-logo-fallback').style.display=''">
+        <div id="header-logo-fallback" class="brand-logo-slot" style="display:none">Audencia</div>
+        <div class="brand-text">
+          <span class="brand-name">Audencia</span>
+          <span class="brand-signature">Marketing &amp; Communication</span>
+        </div>
+      </div>
+      <div class="header-center">
+        <div class="header-title">Suivi Budgétaire</div>
+      </div>
+      <div class="header-right">
+        <div class="header-date" data-budget-target="headerDate"></div>
+      </div>
+    </div>
+  </header>
+
+  {# ── Main ────────────────────────────────────────────────────────────── #}
+  <main class="main" role="main">
+
+    {# Loading state #}
+    <div data-budget-target="loading" class="state-screen">
+      <div class="spinner"></div>
+      <div>Chargement des données…</div>
+    </div>
+
+    {# Error state #}
+    <div data-budget-target="error" class="state-screen" style="display:none">
+      <div class="error-icon">⚠️</div>
+      <div data-budget-target="errorMessage">Une erreur s'est produite.</div>
+    </div>
+
+    {# Dashboard (hidden until data loaded) #}
+    <div data-budget-target="dashboard" style="display:none">
+
+      {# Warnings #}
+      <div data-budget-target="warningsBlock" class="warnings-block" style="display:none">
+        <div class="warnings-title">⚠ Avertissements de lecture</div>
+        <ul data-budget-target="warningsList"></ul>
+      </div>
+
+      {# Filters (services + PDF export) #}
+      <nav data-budget-target="filters" class="filters" aria-label="Filtrer par service"></nav>
+
+      {# KPI grid #}
+      <div data-budget-target="kpiGrid" class="kpi-grid"></div>
+
+      {# Progress bar #}
+      <div data-budget-target="progressSection" class="progress-section"></div>
+
+      {# Comment textarea #}
+      <div class="comment-section">
+        <label class="comment-label" for="comment-textarea">Note / Commentaire</label>
+        <textarea id="comment-textarea"
+                  data-budget-target="commentTextarea"
+                  class="comment-textarea"
+                  rows="3"
+                  placeholder="Ajoutez un commentaire pour cette vue…"></textarea>
+      </div>
+
+      {# Detail table #}
+      <section data-budget-target="detailSection" class="detail-section"></section>
+
+      {# Footer #}
+      <footer data-budget-target="footer" class="footer" role="contentinfo"></footer>
+
+    </div>{# /dashboard #}
+  </main>
+
+  {# ── PDF zone (off-screen) ──────────────────────────────────────────── #}
+  <div class="pdf-zone-wrapper" data-pdf-target="zone" id="pdf-zone">
+    <div class="pdf-header">
+      <img id="pdf-logo" src="{{ asset('logo-audencia.JPG') }}" alt="Audencia" class="pdf-logo"
+           onerror="this.style.display='none';document.getElementById('pdf-logo-fallback').style.display=''">
+      <div id="pdf-logo-fallback" class="pdf-logo-fallback" style="display:none">Audencia</div>
+      <div>
+        <div class="pdf-title">Suivi Budgétaire Marketing</div>
+        <div class="pdf-subtitle" data-pdf-target="subtitle"></div>
+      </div>
+    </div>
+    <div data-pdf-target="kpis"></div>
+    <div data-pdf-target="progress"></div>
+    <div data-pdf-target="table"></div>
+  </div>
+
+</div>{# /data-controller #}
+
+{# CDN scripts for PDF export (html2canvas + jsPDF) #}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"
+        integrity="sha512-BNaRQnYJYiPSqHHDb58B0yaPfCu+Wgds8Gp/gU33kqBtgNS4tSPHuGibyoeqMV/TJlSKda6FXzoEyYGjTe+vXA=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"
+        integrity="sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfYEqk2JwsSAQ=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+{% endblock %}

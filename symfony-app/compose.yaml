@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:80"
+    environment:
+      APP_ENV: prod
+      APP_SECRET: "${APP_SECRET}"
+      BUDGET_FILE_URL: "${BUDGET_FILE_URL:-}"
+      BUDGET_FILE_TOKEN: "${BUDGET_FILE_TOKEN:-}"
+      BUDGET_FILE_PATH: "${BUDGET_FILE_PATH:-}"
+    volumes:
+      # Persist cache between container restarts
+      - ./var:/app/var
+      # Optional local data folder
+      - ./data:/data:ro
+    restart: unless-stopped
